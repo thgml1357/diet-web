@@ -481,3 +481,7 @@ button,a,label{-webkit-tap-highlight-color:transparent}
 .hero2 .ring-c{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px}
 .hero2 .ring-c b{font-size:40px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}.hero2 .ring-c small{font-size:13px;color:var(--sub);font-weight:600}
 .evline{margin:6px 0 2px;text-align:center;font-size:14px;color:var(--ink2)}.evline b{color:var(--blue)}
+
+/* 날짜 입력칸이 화면 밖으로 나가지 않게 (iOS) */
+input[type=date].in{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
