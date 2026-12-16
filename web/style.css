@@ -475,3 +475,9 @@ button,a,label{-webkit-tap-highlight-color:transparent}
 .btn,.seg button,.ibtn,.mck,.mbody,.more,.chip,.favchip,.qa-i,.ac-i,.opt,.tabs button{transition:transform .08s ease,opacity .08s ease}
 .btn:active,.seg button:active,.ibtn:active,.more:active,.favchip:active,.opt:active,.tabs button:active{transform:scale(.96);opacity:.85}
 .mbody:active,.mck:active{opacity:.6}
+
+/* 캐릭터 제거 후: 링 가운데 D-day/진행률 */
+.hero2 .stage{height:200px;align-items:center}
+.hero2 .ring-c{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px}
+.hero2 .ring-c b{font-size:40px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}.hero2 .ring-c small{font-size:13px;color:var(--sub);font-weight:600}
+.evline{margin:6px 0 2px;text-align:center;font-size:14px;color:var(--ink2)}.evline b{color:var(--blue)}
