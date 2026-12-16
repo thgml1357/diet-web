@@ -81,7 +81,7 @@ async function supabaseStore() {
 }
 
 // read-only snapshot used by the shared link (scripts/build_share.py)
-const APP_VERSION = '2026-12-16 · 오늘 탭 상단 카드 제거';
+const APP_VERSION = '2026-12-16 · 근력일 워밍업 제거';
 let READONLY = !!window.DIET_SHARE;
 let shareToken = null;
 const SHARE_PARAM = new URLSearchParams(location.search).get('share');
@@ -270,7 +270,7 @@ function strengthDay(date, which, gym) {
       ? [m('레그 프레스 머신', 35, '허리를 등받이에 붙이고 무릎은 끝까지 펴지 않기. 마지막 2회가 힘든 무게'), m('힙 어브덕션 머신', 20), m('체스트 프레스 머신', 30), m('랫 풀다운', 30, '가슴을 펴고 당기기, 몸을 뒤로 젖히지 않기'), m('시티드 로우 머신', 30, '가슴을 패드에 대고, 허리는 세운 채')]
       : [m('레그 프레스 머신', 35, '허리를 등받이에 붙이고 마지막 2회가 힘든 무게'), m('시티드 레그 컬 머신', 25), m('숄더 프레스 머신', 25, '가벼운 무게로 어깨를 올리지 않기'), m('랫 풀다운', 30), m('체스트 프레스 머신', 30)];
   }
-  return [WARM(gym), ...main, ...(BACK ? BIG3 : []), COOL];
+  return [...main, ...(BACK ? BIG3 : []), COOL]; // 워밍업은 빼고(걸어서 이동하며 몸이 풀림) 바로 본운동
 }
 function cardioDay(day, gym) {
   const c = {
