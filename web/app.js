@@ -81,7 +81,7 @@ async function supabaseStore() {
 }
 
 // read-only snapshot used by the shared link (scripts/build_share.py)
-const APP_VERSION = '2026-12-16 · 근력 주 N회·못 한 날 옮기기·운동 시간 조정';
+const APP_VERSION = '2026-12-16 · 기초대사량·탄단지 맞춤 식단';
 let READONLY = !!window.DIET_SHARE;
 let shareToken = null;
 const SHARE_PARAM = new URLSearchParams(location.search).get('share');
@@ -191,10 +191,46 @@ function eventInfo() {
   const e = PROFILE?.event; if (!e?.date || e.date < today) return null;
   return { ...e, days: Math.round((new Date(e.date + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000) };
 }
-function kcalTarget(weight) {
-  const w = weight || 68, deficit = eventInfo() ? 800 : 500;
-  return Math.min(1800, Math.max(KCAL_FLOOR, Math.round((w * 30 - deficit + (TREND.kcalAdj || 0)) / 10) * 10));
+// 기초대사량: 최근 60일 인바디(제지방량) → 없으면 Mifflin-St Jeor(키·나이·성별) → 없으면 null
+function energyInfo(weight) {
+  const w = Number(weight) || 68, by = Number(PROFILE?.birth_year), sex = PROFILE?.sex;
+  const ib = (typeof ibRecs === 'function' ? ibRecs() : []).filter((r) => r.date >= addDays(today, -60)).pop();
+  const lean = ib ? ibCalc(ib.inbody)?.ffm : null;
+  let bmr = null, how = '';
+  if (lean) { bmr = 370 + 21.6 * lean; how = '인바디 제지방량'; }
+  else if (HEIGHT && by && (sex === 'f' || sex === 'm')) { const age = Number(today.slice(0, 4)) - by; bmr = 10 * w + 6.25 * HEIGHT - 5 * age + (sex === 'f' ? -161 : 5); how = `키 ${HEIGHT}cm · ${age}세 · ${sex === 'f' ? '여성' : '남성'}`; }
+  if (!bmr) return null;
+  return { bmr: Math.round(bmr), tdee: Math.round(bmr * 1.4), how }; // 활동계수 1.4: 주 4~6회 운동 + 일상 활동
 }
+function kcalTarget(weight) {
+  const w = weight || 68, deficit = eventInfo() ? 800 : 500, en = energyInfo(w);
+  const raw = en ? en.tdee - deficit : w * 30 - deficit;
+  return Math.min(1800, Math.max(KCAL_FLOOR, Math.round((raw + (TREND.kcalAdj || 0)) / 10) * 10));
+}
+// 탄단지 목표: 단백질 체중×1.6g(칼로리의 35% 이하), 지방 25%, 나머지 탄수화물
+function macroTarget(kcal, weight) {
+  const w = Number(weight) || 68, p = Math.round(Math.min(w * 1.6, (kcal * 0.35) / 4)), f = Math.round((kcal * 0.25) / 9);
+  return { p, f, c: Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4)) };
+}
+// 100g당 [kcal, 단백질, 탄수화물, 지방] — 식단에 쓰는 재료 위주(식약처 식품영양성분 DB 기준 대략값)
+const MACRO = {
+  '현미밥': [153, 3, 32, 1], '잡곡밥': [150, 3.3, 32, 0.8], '흰쌀밥': [145, 2.5, 32, 0.3], '닭가슴살': [125, 26, 0, 2], '닭가슴살 샐러드': [100, 12, 6, 3],
+  '고등어': [230, 20, 0, 16], '연어': [200, 22, 0, 12], '두부스테이크': [120, 10, 4, 7], '두부': [85, 9, 2, 5], '소고기 우둔': [150, 22, 0, 6], '돼지 안심': [180, 22, 0, 9],
+  '삶은 계란': [150, 12.5, 1, 10], '계란 스크램블': [180, 12, 1.5, 14], '계란 프라이': [180, 13, 1, 14], '계란찜': [90, 7, 2, 6], '그릭요거트': [70, 10, 4, 0.5],
+  '오트밀': [375, 13, 67, 7], '우유': [65, 3.2, 4.8, 3.5], '두유': [53, 3.5, 3.5, 2.5], '바나나': [90, 1, 23, 0.3], '고구마': [125, 1.5, 29, 0.2], '사과': [50, 0.3, 13, 0.2],
+  '블루베리': [57, 0.7, 14, 0.3], '그래놀라': [433, 10, 64, 15], '아몬드': [600, 21, 21, 50], '방울토마토': [20, 0.9, 4, 0.2], '브로콜리': [30, 3, 5, 0.4],
+  '샐러드': [47, 1, 7, 2], '쌈채소': [20, 1.5, 3, 0.3], '나물': [55, 2.5, 6, 2.5], '김치': [30, 2, 4, 0.5], '된장국': [30, 2, 3, 1], '미역국': [20, 1, 1, 1.2],
+  '통밀빵': [250, 10, 45, 3.5], '단백질 음료': [58, 10.5, 3, 0.5], '단백질 쉐이크': [56, 9, 3, 1], '닭가슴살 소시지': [115, 18, 4, 3], '훈제 닭가슴살': [115, 22, 2, 2],
+};
+const MACRO_KEYS = Object.keys(MACRO).sort((a, b) => b.length - a.length);
+function macroOf(item) { // {p,c,f} g — 이름으로 찾고, 없으면 음식 종류로 어림
+  const name = item.name || '', k = Number(item.kcal) || 0, key = MACRO_KEYS.find((x) => name.includes(x));
+  if (key) { const [kc, p, c, f] = MACRO[key]; return { p: (k * p) / kc, c: (k * c) / kc, f: (k * f) / kc, est: false }; }
+  const prot = /닭|소고기|돼지|생선|연어|참치|두부|계란|달걀|요거트|프로틴|단백질|새우|오징어|고등어|치즈|소시지/.test(name);
+  const r = prot ? [0.35, 0.2, 0.45] : [0.12, 0.58, 0.3]; // 에너지 비율 단·탄·지
+  return { p: (k * r[0]) / 4, c: (k * r[1]) / 4, f: (k * r[2]) / 9, est: true };
+}
+const sumMacro = (items) => items.reduce((a, m) => { const x = macroOf(m); return { p: a.p + x.p, c: a.c + x.c, f: a.f + x.f }; }, { p: 0, c: 0, f: 0 });
 function latestWeight() { const w = recs().filter((r) => r.weight != null); return w.length ? Number(w[w.length - 1].weight) : null; }
 const MENUS = [
   [['아침', '오트밀', 40, 150], ['아침', '우유', 200, 130], ['아침', '바나나', 100, 90], ['아침', '삶은 계란 1개', 50, 75],
@@ -232,8 +268,19 @@ function mealsFor(date, target) {
   }
   const idx = Math.floor(d.getTime() / 86400000) % MENUS.length;
   const base = MENUS[(idx + MENUS.length) % MENUS.length];
-  const total = base.reduce((a, m) => a + m[3], 0), f = target / total;
-  return base.map(([type, name, grams, kcal]) => ({ type, name, grams: Math.round((grams * f) / 5) * 5, kcal: Math.round(kcal * f), done: false }));
+  const items = base.map(([type, name, grams, kcal]) => ({ type, name, grams, kcal }));
+  // 개수로 정해진 음식(계란 2개, 빵 1장 등)은 그대로 두고, 기름기 적은 단백질(a)과 나머지(b)를 따로 조절
+  const isFixed = (m) => /\d+\s*(개|장|줄|조각)|1\/2/.test(m.name);
+  const isLean = (m) => { const x = macroOf(m), k = m.kcal || 1; return (x.p * 4) / k >= 0.5 && (x.f * 9) / k < 0.4; };
+  const F = items.filter(isFixed), P = items.filter((m) => !isFixed(m) && isLean(m)), O = items.filter((m) => !isFixed(m) && !isLean(m));
+  const kT = target - F.reduce((s2, m) => s2 + m.kcal, 0), pT = macroTarget(target, latestWeight()).p - sumMacro(F).p;
+  const Kp = P.reduce((s2, m) => s2 + m.kcal, 0), Ko = O.reduce((s2, m) => s2 + m.kcal, 0), Pp = sumMacro(P).p, Po = sumMacro(O).p;
+  // a·Pp + b·Po = 단백질 목표, a·Kp + b·Ko = 칼로리 목표
+  let a = 1, b = kT / (Kp + Ko || 1);
+  const det = Pp * Ko - Po * Kp;
+  if (Kp && Ko && Math.abs(det) > 1e-6) { a = (pT * Ko - Po * kT) / det; }
+  a = Kp ? Math.min(1.8, Math.max(0.7, a)) : 1; b = Ko ? Math.min(1.6, Math.max(0.4, (kT - a * Kp) / Ko)) : 1;
+  return items.map((m) => { const f = isFixed(m) ? 1 : isLean(m) ? a : b; return { type: m.type, name: m.name, grams: Math.round((m.grams * f) / 5) * 5, kcal: Math.round(m.kcal * f), done: false }; });
 }
 /* ---------------- exercise program ----------------
    Basis (see CLAUDE.md for links):
@@ -871,6 +918,21 @@ function openInbodySheet(date) {
   $('#ibSave').onclick = () => { const v = read(); if (v.fat_pct == null && v.smm == null) { $('#err').textContent = '체지방률이나 골격근량 중 하나는 입력해주세요.'; return; } save(v); };
   if ($('#ibDel')) $('#ibDel').onclick = () => save(null);
 }
+function openAgeSheet() {
+  let sex = PROFILE?.sex || '';
+  openSheet(`<div class="sheet-head"><h2>나이 · 성별</h2></div><p class="desc small">기초대사량(Mifflin-St Jeor 공식)을 계산해 목표 칼로리와 탄단지를 맞추는 데만 써요.</p>
+    <label class="f">출생연도</label><input class="in" id="byIn" type="number" inputmode="numeric" min="1930" max="${today.slice(0, 4)}" value="${PROFILE?.birth_year || ''}" placeholder="예: 1997">
+    <label class="f">성별</label><div class="seg" id="sexSeg"><button type="button" data-sx="f" class="${sex === 'f' ? 'on' : ''}">여성</button><button type="button" data-sx="m" class="${sex === 'm' ? 'on' : ''}">남성</button></div>
+    <div class="err" id="err"></div><button class="btn" id="bySave" style="margin-top:14px">저장</button>`);
+  $('#sexSeg').onclick = (e) => { const b = e.target.closest('[data-sx]'); if (!b) return; sex = b.dataset.sx; $('#sexSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+  $('#bySave').onclick = async () => {
+    const by = num($('#byIn').value), y = Number(today.slice(0, 4));
+    if (!by || by < 1930 || by > y - 10) { $('#err').textContent = '출생연도를 확인해 주세요.'; return; }
+    if (!sex) { $('#err').textContent = '성별을 골라 주세요.'; return; }
+    closeSheet(); PROFILE = { ...(PROFILE || {}), birth_year: by, sex }; render();
+    await inBg(Promise.all([saveProfilePatch({ birth_year: by, sex }), regenWeek()]).then(refresh));
+  };
+}
 function openEventSheet() {
   const e = PROFILE?.event || {};
   openSheet(`<div class="sheet-head"><h2>목표 날짜</h2></div>
@@ -1080,6 +1142,11 @@ async function setMealDone(type) {
   render();
   await inBg(p);
 }
+function macroBars(meals, kcal, weight) {
+  const t = macroTarget(kcal, weight), e = sumMacro(meals), est = meals.some((m) => macroOf(m).est);
+  const bar = (k, label, v, goal, cls) => `<div class="mb"><div class="mb-t"><span>${label}</span><b>${Math.round(v)}<small> / ${goal}g</small></b></div><div class="mb-b ${cls}"><i style="width:${Math.min(100, Math.round((v / (goal || 1)) * 100))}%"></i></div></div>`;
+  return `<div class="macros">${bar('p', '단백질', e.p, t.p, 'mp')}${bar('c', '탄수화물', e.c, t.c, 'mc')}${bar('f', '지방', e.f, t.f, 'mf')}</div>${est ? '<div class="mb-note">일부 음식은 종류로 어림한 값이에요</div>' : ''}`;
+}
 function viewMeals() {
   const r = cache[mealDate] || {};
   const planned = dayPlan.meals.reduce((a, m) => a + (m.kcal || 0), 0);
@@ -1095,6 +1162,7 @@ function viewMeals() {
     ${r.inbody ? `<div class="card"><div class="card-title">인바디<span class="ib-tag">측정일</span></div>${ibGrid(r.inbody, ibRecs().filter((x) => x.date < mealDate).pop()?.inbody)}</div>` : ''}`;
   const gen = noPlan && !bothNone && !READONLY ? `<div class="card"><p class="desc" style="margin:0 0 10px">${dateLabel(mealDate)} 추천 플랜이 아직 없어요.</p><button class="btn" id="genDay">추천 플랜 받기</button></div>` : '';
   const foodCard = `<div class="card"><div class="ch"><b>식단</b><span class="sub">${ate.toLocaleString()}${planned ? ` / ${planned.toLocaleString()}` : ''} kcal</span><button type="button" class="ibtn plus" data-fooddate="${mealDate}" aria-label="음식 추가">${PLUS}</button></div>
+    ${macroBars(r.meals || [], kcalTarget(r.weight ?? latestWeight()), r.weight ?? latestWeight())}
     ${groups.length ? groups.map(mealRowHtml).join('') : '<div class="empty">아직 기록한 음식이 없어요. 오른쪽 + 로 추가해요</div>'}</div>`;
   const exCard = `<div class="card"><div class="ch"><b>운동</b><span class="sub">${eg.st ? `${['일', '월', '화', '수', '목', '금', '토'][new Date(mealDate + 'T00:00:00').getDay()]}요일 루틴` : ''}</span><button type="button" class="ibtn plus" data-exdate="${mealDate}" aria-label="운동 추가">${PLUS}</button></div>
     ${activityRow(mealDate)}
@@ -1317,6 +1385,9 @@ function viewSettings() {
     <button type="button" class="in daterow" id="startDateBtn" style="margin:6px 0 16px">${dateLabel(START)}<span class="chev">›</span></button>
     <div class="eyebrow">키 (BMI 계산용)</div>
     <button type="button" class="in daterow" id="heightBtn" style="margin:6px 0 16px">${HEIGHT ? HEIGHT + ' cm' : '입력해주세요'}<span class="chev">›</span></button>
+    <div class="eyebrow">나이 · 성별</div>
+    <button type="button" class="in daterow" id="ageBtn" style="margin:6px 0 4px">${PROFILE?.birth_year ? `${PROFILE.birth_year}년생 · ${PROFILE.sex === 'm' ? '남성' : PROFILE.sex === 'f' ? '여성' : '성별 미입력'}` : '입력해주세요'}<span class="chev">›</span></button>
+    <p class="desc small" style="margin:0 0 16px">${(() => { const en = energyInfo(latestWeight()), k = kcalTarget(latestWeight()), mt = macroTarget(k, latestWeight()); return en ? `기초대사량 ${en.bmr.toLocaleString()}kcal(${en.how}) · 하루 소모 약 ${en.tdee.toLocaleString()}kcal → 목표 ${k.toLocaleString()}kcal<br>단백질 ${mt.p}g · 탄수화물 ${mt.c}g · 지방 ${mt.f}g` : '키·나이·성별을 넣으면 기초대사량으로 목표 칼로리와 탄단지를 계산해요.'; })()}</p>
     <div class="eyebrow">목표 체중</div>
     <button type="button" class="in daterow" id="goalBtn" style="margin:6px 0 16px">${GOAL} kg<span class="chev">›</span></button>
     <div class="eyebrow">자주 먹는 음식</div>
@@ -2265,6 +2336,7 @@ $('#view').addEventListener('click', (e) => {
   if (ibm) { ibMetric = ibm.dataset.ibmetric; return render(); }
   if (e.target.closest('#heightBtn')) return setHeightSheet();
   if (e.target.closest('#eventBtn')) return openEventSheet();
+  if (e.target.closest('#ageBtn')) return openAgeSheet();
   const fc = e.target.closest('[data-favcat]');
   if (fc) return renderFavoritesView(fc.dataset.favcat);
   const sn = e.target.closest('[data-strn]');
@@ -2430,7 +2502,7 @@ async function loadProfile() {
 function showOnboarding(mode) {
   const edit = mode === 'edit';
   const box = $('#login'); box.hidden = false; box.classList.add('ob');
-  const A = edit ? { h: HEIGHT ?? '', w: latestWeight() ?? '', g: GOAL, place: useGym ? 'gym' : 'home', back: BACK ? 'yes' : 'no', level: PROFILE?.level || 'new', diet: DIET_MODE, ex: EX_MODE }
+  const A = edit ? { by: PROFILE?.birth_year || '', sex: PROFILE?.sex || '', h: HEIGHT ?? '', w: latestWeight() ?? '', g: GOAL, place: useGym ? 'gym' : 'home', back: BACK ? 'yes' : 'no', level: PROFILE?.level || 'new', diet: DIET_MODE, ex: EX_MODE }
     : { h: '', w: '', g: '', place: null, back: null, level: null, diet: null, ex: null };
   let step = 0, N = 5;
   const order = () => ['body', 'diet', 'exmode', ...(A.ex === 'none' ? [] : ['place', 'back', 'level'])];
@@ -2439,7 +2511,9 @@ function showOnboarding(mode) {
     () => ['몸 정보를 알려주세요', '목표 칼로리와 BMI를 계산하는 데 써요.',
       `<label class="f">키</label><label class="unit-in"><input class="in" id="oh" type="number" step="0.1" inputmode="decimal" value="${A.h}" placeholder="0"><span>cm</span></label>
        <label class="f">현재 체중</label><label class="unit-in"><input class="in" id="ow" type="number" step="0.01" inputmode="decimal" value="${A.w}" placeholder="0.00"><span>kg</span></label>
-       <label class="f">목표 체중</label><label class="unit-in"><input class="in" id="og" type="number" step="0.1" inputmode="decimal" value="${A.g}" placeholder="0"><span>kg</span></label>`],
+       <label class="f">목표 체중</label><label class="unit-in"><input class="in" id="og" type="number" step="0.1" inputmode="decimal" value="${A.g}" placeholder="0"><span>kg</span></label>
+       <label class="f">출생연도</label><input class="in" id="oby" type="number" inputmode="numeric" value="${A.by || ''}" placeholder="예: 1997">
+       <label class="f">성별</label><div class="seg" id="osx"><button type="button" data-sx="f" class="${A.sex === 'f' ? 'on' : ''}">여성</button><button type="button" data-sx="m" class="${A.sex === 'm' ? 'on' : ''}">남성</button></div>`],
     () => ['어디서 운동하실 건가요?', '나중에 설정에서 바꿀 수 있어요.',
       pickCards('place', [['home', '집에서 맨몸', '기구 없이 바로 시작해요', '🏠'], ['gym', '헬스장', '머신 위주 루틴으로 짜 드려요', '🏋️']])],
     () => ['허리나 관절이 불편한가요?', '불편하면 허리를 보호하는 운동(맥길 빅3)을 매번 넣어요.',
@@ -2460,8 +2534,9 @@ function showOnboarding(mode) {
     box.querySelectorAll('.ob-card').forEach((b) => { b.onclick = () => { A[b.dataset.k] = b.dataset.v; draw(); }; });
     if ($('#obBack')) $('#obBack').onclick = () => { collect(); if (step === 0) { box.hidden = true; box.classList.remove('ob'); box.innerHTML = ''; return; } step--; draw(); };
     $('#obNext').onclick = next;
+    if ($('#osx')) $('#osx').onclick = (e) => { const b = e.target.closest('[data-sx]'); if (!b) return; A.sex = b.dataset.sx; $('#osx').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
   };
-  const collect = () => { if (step === 0) { A.h = $('#oh').value; A.w = $('#ow').value; A.g = $('#og').value; } };
+  const collect = () => { if (step === 0) { A.h = $('#oh').value; A.w = $('#ow').value; A.g = $('#og').value; A.by = $('#oby').value; } };
   const fail = (m) => { $('#oerr').textContent = m; };
   const next = async () => {
     collect();
@@ -2507,7 +2582,7 @@ function openGoalSheet() {
 async function saveProfileEdit(A) {
   const h = num(A.h), g = num(A.g);
   const changedDiet = (PROFILE?.diet || 'strict') !== A.diet || (PROFILE?.exercise || 'auto') !== A.ex;
-  const profile = { ...(PROFILE || {}), goal: g, place: A.place, back: A.back === 'yes', level: A.level, diet: A.diet, exercise: A.ex };
+  const profile = { ...(PROFILE || {}), goal: g, place: A.place, back: A.back === 'yes', level: A.level, diet: A.diet, exercise: A.ex, ...(num(A.by) ? { birth_year: num(A.by) } : {}), ...(A.sex ? { sex: A.sex } : {}) };
   try { localStorage.setItem(profKey(), JSON.stringify(profile)); localStorage.setItem('diet.gym', A.place === 'gym' ? '1' : '0'); localStorage.setItem('diet.height', String(h)); } catch {}
   if (store.mode === 'supabase') {
     const u = { user: { id: await store.uid() } };
@@ -2520,7 +2595,7 @@ async function finishOnboarding(A) {
   const h = num(A.h), w = num(A.w), g = num(A.g);
   const mon = new Date(today + 'T00:00:00'); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
   const back = { new: 0, some: 1, steady: 2 }[A.level]; mon.setDate(mon.getDate() - 7 * back);
-  const profile = { goal: g, place: A.place, back: A.back === 'yes', level: A.level, diet: A.diet, exercise: A.ex, program_start: mon.toLocaleDateString('sv'), tour: 'pending' };
+  const profile = { goal: g, place: A.place, back: A.back === 'yes', level: A.level, diet: A.diet, exercise: A.ex, ...(num(A.by) ? { birth_year: num(A.by) } : {}), ...(A.sex ? { sex: A.sex } : {}), program_start: mon.toLocaleDateString('sv'), tour: 'pending' };
   try { localStorage.setItem(profKey(), JSON.stringify(profile)); localStorage.setItem('diet.gym', A.place === 'gym' ? '1' : '0'); localStorage.setItem('diet.height', String(h)); localStorage.setItem('diet.startDate', today); } catch {}
   if (store.mode === 'supabase') {
     const u = { user: { id: await store.uid() } };
