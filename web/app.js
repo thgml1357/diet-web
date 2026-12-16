@@ -81,7 +81,7 @@ async function supabaseStore() {
 }
 
 // read-only snapshot used by the shared link (scripts/build_share.py)
-const APP_VERSION = '2026-12-16 · 근력일 워밍업 제거';
+const APP_VERSION = '2026-12-16 · 근력 주 N회·못 한 날 옮기기·운동 시간 조정';
 let READONLY = !!window.DIET_SHARE;
 let shareToken = null;
 const SHARE_PARAM = new URLSearchParams(location.search).get('share');
@@ -206,7 +206,7 @@ const MENUS = [
     ['간식', '사과 1/2개', 120, 60], ['간식', '단백질 음료', 190, 110],
     ['저녁', '두부스테이크', 150, 180], ['저녁', '현미밥', 100, 155], ['저녁', '데친 브로콜리', 100, 30]],
   [['아침', '그릭요거트', 150, 100], ['아침', '그래놀라', 30, 130], ['아침', '블루베리', 50, 30], ['아침', '삶은 계란 1개', 50, 75],
-    ['점심', '나물 비빔밥 (고추장 조금)', 400, 550],
+    ['점심', '현미밥', 130, 200], ['점심', '닭가슴살 구이', 100, 125], ['점심', '나물 3종', 120, 70], ['점심', '계란 프라이 1개', 50, 90],
     ['간식', '바나나', 100, 90], ['간식', '아몬드', 10, 60],
     ['저녁', '닭가슴살 샐러드', 250, 250], ['저녁', '고구마', 100, 130]],
   [['아침', '오트밀', 40, 150], ['아침', '두유', 190, 100], ['아침', '삶은 계란 2개', 100, 150],
@@ -256,7 +256,8 @@ const BIG3 = [
 ];
 function strengthDay(date, which, gym) {
   const w = programWeek(date), sets = w <= 2 ? 2 : 3, reps = w <= 4 ? 10 : 12, side = w <= 4 ? 8 : 10;
-  const m = (name, kcal, notes, repsText) => ({ category: '근력', name, sets, reps: repsText || `${reps}회`, kcal, ...(notes ? { notes } : {}) });
+  const per = Math.round(sets * 1.5); // 한 동작 = 세트 × 약 1분 + 쉬는 시간 → 4~5분
+  const m = (name, kcal, notes, repsText) => ({ category: '근력', name, sets, reps: repsText || `${reps}회`, duration: per, kcal, ...(notes ? { notes } : {}) });
   const push = m('무릎 푸시업', 25, w >= 5 ? '쉬워지면 정자세 푸시업 1~2개부터 도전' : '몸을 일직선으로, 팔꿈치는 몸에서 45도');
   let main;
   if (!gym) {
@@ -264,33 +265,67 @@ function strengthDay(date, which, gym) {
       ? [m('맨몸 스쿼트', 30, '발은 어깨너비. 엉덩이를 뒤로 빼며 앉기, 허리는 곧게, 무릎은 발끝 방향'), m('글루트 브릿지', 25, '엉덩이를 조이며 올리고 1초 멈추기'), push,
         m('엎드려 Y-T 레이즈', 15, '엎드려서 팔만 살짝 들기, 날개뼈 모으기. 허리는 들지 않기')]
       : [m('리버스 런지', 30, '한 발을 뒤로 내딛기, 상체는 곧게', `좌우 ${side}회`), m('힙 힌지 (맨몸)', 20, '손은 가슴 앞. 엉덩이를 뒤로 밀며 상체 숙이기, 등은 평평하게'),
-        { ...push, name: '무릎 푸시업 (천천히)', notes: '3초에 내려가고 1초에 올라오기' }, m('옆으로 누워 다리 들기', 20, '골반이 뒤로 말리지 않게', `좌우 ${reps}회`), m('엎드려 W 레이즈', 15, '팔꿈치를 접어 날개뼈를 모으기')];
+        { ...push, name: '무릎 푸시업 (천천히)', notes: '3초에 내려가고 1초에 올라오기' }, m('엎드려 W 레이즈', 15, '팔꿈치를 접어 날개뼈를 모으기')];
   } else {
     main = which === 'A'
-      ? [m('레그 프레스 머신', 35, '허리를 등받이에 붙이고 무릎은 끝까지 펴지 않기. 마지막 2회가 힘든 무게'), m('힙 어브덕션 머신', 20), m('체스트 프레스 머신', 30), m('랫 풀다운', 30, '가슴을 펴고 당기기, 몸을 뒤로 젖히지 않기'), m('시티드 로우 머신', 30, '가슴을 패드에 대고, 허리는 세운 채')]
-      : [m('레그 프레스 머신', 35, '허리를 등받이에 붙이고 마지막 2회가 힘든 무게'), m('시티드 레그 컬 머신', 25), m('숄더 프레스 머신', 25, '가벼운 무게로 어깨를 올리지 않기'), m('랫 풀다운', 30), m('체스트 프레스 머신', 30)];
+      ? [m('레그 프레스 머신', 35, '허리를 등받이에 붙이고 무릎은 끝까지 펴지 않기. 마지막 2회가 힘든 무게'), m('체스트 프레스 머신', 30), m('랫 풀다운', 30, '가슴을 펴고 당기기, 몸을 뒤로 젖히지 않기'), m('힙 어브덕션 머신', 20)]
+      : [m('레그 프레스 머신', 35, '허리를 등받이에 붙이고 마지막 2회가 힘든 무게'), m('시티드 로우 머신', 30, '가슴을 패드에 붙이고 날개뼈를 모으기'), m('숄더 프레스 머신', 25, '가벼운 무게로 어깨를 올리지 않기'), m('시티드 레그 컬 머신', 25)];
   }
-  return [...main, ...(BACK ? BIG3 : []), COOL]; // 워밍업은 빼고(걸어서 이동하며 몸이 풀림) 바로 본운동
+  const big3 = BACK ? BIG3.map((e) => ({ ...e, duration: 2 })) : [];
+  return [...main, ...big3, { ...COOL, duration: 3, kcal: 10 }]; // 워밍업 없이(걸어서 이동하며 풀림) 본운동 4개 + 허리 + 스트레칭 ≈ 25~30분
 }
-function cardioDay(day, gym) {
-  const c = {
-    2: gym ? { name: '트레드밀 경사 걷기', duration: 40, kcal: 200, notes: '경사 5~7%, 손잡이 잡지 않기. 말은 할 수 있지만 노래는 못 부를 속도' }
-      : { name: '빠르게 걷기 (중강도)', duration: 40, kcal: 180, notes: '말은 할 수 있지만 노래는 못 부를 정도 (힘든 정도 5~6/10)' },
-    4: gym ? { name: '실내 사이클 인터벌', duration: 35, kcal: 190, notes: '빠르게 3분 + 보통 2분 × 7회' } : { name: '인터벌 걷기', duration: 35, kcal: 170, notes: '빠르게 3분 + 보통 2분 × 7회' },
-    6: gym ? { name: '트레드밀 + 사이클', duration: 50, kcal: 230, notes: '25분씩, 대화 가능한 강도' } : { name: '길게 걷기', duration: 50, kcal: 220, notes: '평소보다 조금 빠르게, 쉬지 않고 이어서' },
-  }[day];
-  const add = TREND.exAdd || 0;
-  if (add) { const d = c.duration, nd = Math.min(60, d + add); c.kcal = Math.round((c.kcal * nd) / d); c.duration = nd; c.notes += ` (체중 감량이 더뎌서 +${nd - d}분)`; }
-  const ev = eventInfo();
-  if (ev) { const d = c.duration, nd = Math.min(70, d + 15); c.kcal = Math.round((c.kcal * nd) / d); c.duration = nd; c.notes += ` (${ev.name || '목표일'} 집중 감량 +${nd - d}분)`; }
-  return [{ category: '유산소', ...c }, COOL];
+// 유산소: 20~40분. 헬스장은 천국의 계단(스텝밀)도 돌아가며 넣음
+const CARDIO = {
+  gym: [
+    { name: '트레드밀 경사 걷기', duration: 30, kcal: 170, notes: '경사 5~7%, 손잡이 잡지 않기. 말은 할 수 있지만 노래는 못 부를 속도' },
+    { name: '천국의 계단 (스텝밀)', duration: 20, kcal: 180, notes: '레벨 4~6, 손잡이는 가볍게만 잡고 허리 펴기. 힘들면 1분 쉬었다 다시' },
+    { name: '실내 사이클 인터벌', duration: 25, kcal: 160, notes: '빠르게 2분 + 보통 2분 반복' },
+    { name: '천국의 계단 + 경사 걷기', duration: 30, kcal: 220, notes: '천국의 계단 15분 → 경사 걷기 15분' },
+  ],
+  home: [
+    { name: '빠르게 걷기 (중강도)', duration: 30, kcal: 140, notes: '말은 할 수 있지만 노래는 못 부를 정도 (힘든 정도 5~6/10)' },
+    { name: '인터벌 걷기', duration: 25, kcal: 120, notes: '빠르게 2분 + 보통 2분 반복' },
+    { name: '계단 오르기', duration: 20, kcal: 150, notes: '아파트·지하철 계단, 내려올 땐 천천히' },
+    { name: '길게 걷기', duration: 35, kcal: 160, notes: '평소보다 조금 빠르게, 쉬지 않고 이어서' },
+  ],
+};
+function cardioDay(date, gym) {
+  const list = CARDIO[gym ? 'gym' : 'home'], n = Math.floor(new Date(date + 'T00:00:00').getTime() / 86400000);
+  const c = { ...list[((n % list.length) + list.length) % list.length] };
+  const bump = (add, why) => { const d = c.duration, nd = Math.min(40, d + add); if (nd === d) return; c.kcal = Math.round((c.kcal * nd) / d); c.duration = nd; c.notes += ` (${why} +${nd - d}분)`; };
+  if (TREND.exAdd) bump(TREND.exAdd, '체중 감량이 더뎌서');
+  const ev = eventInfo(); if (ev) bump(5, `${ev.name || '목표일'} 집중 감량`);
+  return [{ category: '유산소', ...c }];
+}
+// 근력 주 N회: 기본 요일(2회 월·목 / 3회 월·수·금 / 4회 월·화·목·금)에 넣고, 못 한 날이 있으면 남은 날로 옮겨 주간 횟수를 지킴
+const STRENGTH_DAYS = { 1: [3], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] };
+const recStrength = () => (PROFILE?.level === 'new' ? 2 : 3); // ACSM: 초보 주 2~3회
+function strengthGoal() { const n = Number(PROFILE?.strength_per_week); return n >= 1 && n <= 5 ? n : recStrength(); }
+const hadStrength = (d) => (cache[d]?.exercises || []).some((e) => e.category === '근력');
+function mondayOf(d) { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); }
+function strengthPlanFor(date) { // 'A' | 'B' | null
+  const goal = strengthGoal(), defs = STRENGTH_DAYS[goal], mon = mondayOf(date);
+  let count = 0, prev = false;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(mon, i), dow = new Date(d + 'T00:00:00').getDay();
+    let st;
+    if (d < today || (d === today && hadStrength(d))) st = hadStrength(d);
+    else {
+      const need = goal - count, left = 7 - i, idealBefore = defs.filter((x) => (x + 6) % 7 < i).length;
+      st = need > 0 && (left <= need || (!prev && (defs.includes(dow) || count < idealBefore)));
+    }
+    if (st) count++;
+    if (d === date) return st ? (count % 2 ? 'A' : 'B') : null;
+    prev = st;
+  }
+  return null;
 }
 function exercisesFor(date) {
   if (EX_MODE === 'none') return [];
-  const day = new Date(date + 'T00:00:00').getDay(), gym = useGym;
-  const list = day === 1 || day === 5 ? strengthDay(date, 'A', gym) : day === 3 ? strengthDay(date, 'B', gym)
-    : day === 0 ? [{ category: '유산소', name: '가벼운 산책', duration: eventInfo() ? 45 : 30, kcal: eventInfo() ? 165 : 110, notes: '회복일, 편한 속도로' }, { category: '스트레칭', name: '전신 스트레칭 (회복일)', duration: 15, kcal: 40 }]
-    : cardioDay(day, gym);
+  const day = new Date(date + 'T00:00:00').getDay(), gym = useGym, which = strengthPlanFor(date);
+  const list = which ? strengthDay(date, which, gym)
+    : day === 0 ? [{ category: '유산소', name: '가벼운 산책', duration: eventInfo() ? 35 : 30, kcal: eventInfo() ? 130 : 110, notes: '회복일, 편한 속도로' }, { category: '스트레칭', name: '전신 스트레칭 (회복일)', duration: 10, kcal: 30 }]
+    : cardioDay(date, gym);
   return list.map((e) => ({ ...e, done: false }));
 }
 // Re-generating never touches what the user already checked / swapped / skipped:
@@ -1296,6 +1331,9 @@ function viewSettings() {
     <div class="eyebrow">운동 계획</div>
     <div class="seg" style="margin:6px 0 4px"><button class="${EX_MODE === 'auto' ? 'on' : ''}" data-exmode="auto">추천 받기</button><button class="${EX_MODE === 'none' ? 'on' : ''}" data-exmode="none">직접 기록</button></div>
     <p class="desc small" style="margin:0 0 16px">${EX_MODE === 'none' ? '운동 계획 없이 한 운동만 직접 기록해요.' : '요일별 운동 루틴을 짜 드려요.'}</p>
+    <div class="eyebrow">근력 운동 횟수</div>
+    <div class="seg" style="margin:6px 0 4px">${[2, 3, 4].map((n) => `<button class="${strengthGoal() === n ? 'on' : ''}" data-strn="${n}">주 ${n}회${recStrength() === n ? ' · 추천' : ''}</button>`).join('')}</div>
+    <p class="desc small" style="margin:0 0 16px">못 한 날이 있으면 그 주의 남은 날로 자동으로 옮겨서 횟수를 지켜요. 근력 25~30분, 유산소 20~40분.</p>
     <div class="eyebrow">운동 장소</div>
     <div class="seg" style="margin:6px 0 4px"><button class="${useGym ? '' : 'on'}" data-gym="0">집 (맨몸)</button><button class="${useGym ? 'on' : ''}" data-gym="1">헬스장 (머신)</button></div>
     <div class="eyebrow">허리·관절</div>
@@ -2229,12 +2267,14 @@ $('#view').addEventListener('click', (e) => {
   if (e.target.closest('#eventBtn')) return openEventSheet();
   const fc = e.target.closest('[data-favcat]');
   if (fc) return renderFavoritesView(fc.dataset.favcat);
+  const sn = e.target.closest('[data-strn]');
+  if (sn) { const n = Number(sn.dataset.strn); if (n === strengthGoal()) return; PROFILE = { ...(PROFILE || {}), strength_per_week: n }; render(); inBg(Promise.all([saveProfilePatch({ strength_per_week: n }), regenWeek()]).then(refresh)); return; }
   const em = e.target.closest('[data-exmode]');
   if (em) { if (em.dataset.exmode === EX_MODE) return; EX_MODE = em.dataset.exmode; render(); inBg(Promise.all([saveProfilePatch({ exercise: EX_MODE }), regenWeek()]).then(refresh)); return; }
   const dt = e.target.closest('[data-diet]');
   if (dt) { if (dt.dataset.diet === DIET_MODE) return; DIET_MODE = dt.dataset.diet; render(); inBg(Promise.all([saveProfilePatch({ diet: DIET_MODE }), regenWeek()]).then(refresh)); return; }
   const gy = e.target.closest('[data-gym]');
-  if (gy) { useGym = gy.dataset.gym === '1'; try { localStorage.setItem('diet.gym', useGym ? '1' : '0'); } catch {} saveProfilePatch({ place: useGym ? 'gym' : 'home' }); return render(); }
+  if (gy) { useGym = gy.dataset.gym === '1'; try { localStorage.setItem('diet.gym', useGym ? '1' : '0'); } catch {} render(); inBg(Promise.all([saveProfilePatch({ place: useGym ? 'gym' : 'home' }), regenWeek()]).then(refresh)); return; }
   const bk = e.target.closest('[data-back]');
   if (bk) { BACK = bk.dataset.back === '1'; saveProfilePatch({ back: BACK }); return render(); }
   const lv = e.target.closest('[data-level]');
@@ -2796,6 +2836,7 @@ function startTour() {
     if (store.mode === 'supabase') { try { IS_ADMIN = !!USER_ROW?.is_admin; if (IS_ADMIN) pendingFoodCount = (await store.foods.pending()).length; } catch {} }
     if (!READONLY) { await Promise.all([loadProfile(), loadAll()]); if (!PROFILE && !recs().length) return showOnboarding(); }
     await refresh();
+    if (!READONLY && EX_MODE !== 'none' && lsGet('diet.regen') !== today) { try { localStorage.setItem('diet.regen', today); } catch {} inBg(regenWeek().then(refresh)); } // 하루 한 번: 못 한 근력 옮기기
     if (!READONLY && PROFILE?.event && !PROFILE.event.applied) { await regenWeek(); await saveProfilePatch({ event: { ...PROFILE.event, applied: true } }); await refresh(); }
     if (!READONLY && PROFILE?.tour === 'pending') setTimeout(startTour, 500);
   } catch (e) { $('#view').innerHTML = `<div class="card"><div class="err">${esc(authMsg(e))}</div></div>`; }
