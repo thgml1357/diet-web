@@ -81,7 +81,7 @@ async function supabaseStore() {
 }
 
 // read-only snapshot used by the shared link (scripts/build_share.py)
-const APP_VERSION = '2026-12-17 · 직접 추가/직접 기록 라벨 제거';
+const APP_VERSION = '2026-12-17 · 오늘 탭은 한 것만 표시';
 let READONLY = !!window.DIET_SHARE;
 let shareToken = null;
 const SHARE_PARAM = new URLSearchParams(location.search).get('share');
@@ -824,27 +824,17 @@ function viewHome() {
       : sts.every((x) => x === 'done') ? ['계획대로', 'done'] : sts.every((x) => x === 'skip') ? (xs.length ? ['다르게 먹음', 'swap'] : ['안 먹음', 'skip']) : ['다르게 먹음', 'swap'];
     return `<div class="sum-row"><span class="sum-k">${type}</span><span class="pill s-${cls}">${txt}</span><b>${left === ms.length && !xs.length ? '–' : ate.toLocaleString()} <small>/ ${planned.toLocaleString()} kcal</small></b></div>`;
   };
-  const mealRows = MEAL_TYPES.map((type) => sumRow(type, todayPlan.meals.filter((m) => m.type === type), mealExtraToday.filter((m) => m.type === type))).join('')
-    + sumRow('기타', [], mealExtraToday.filter((m) => !MEAL_TYPES.includes(m.type)));
-  const exRows = todayPlan.exercises.map((e) => { const s = itemStatus(e);
-    return `<div class="sum-row"><span class="sum-k ex">${esc(e.name)}</span><span class="mark m-${s || 'none'}">${ICON[s]}</span></div>`; }).join('');
-  const exDone = todayPlan.exercises.filter((e) => ['done', 'swap'].includes(itemStatus(e))).length;
-  const exExtraToday = (t?.exercises || []).filter((x) => !x.plan);
-  const exExtraSum = exExtraToday.length ? `<div class="sum-row"><span class="sum-k ex">추가 운동 ${exExtraToday.length}개${exExtraToday.some((x) => x.duration) ? ` · ${exExtraToday.reduce((a, x) => a + (x.duration || 0), 0)}분` : ''}</span><span class="pill s-part">계획 외</span></div>` : '';
-  const planCards = items.length ? `
-  <div class="card"><div class="card-title">오늘의 식단<span class="sub">${ateKcal.toLocaleString()} / ${target.toLocaleString()} kcal</span></div>
-    <div class="bar"><i style="width:${Math.min(100, Math.round((ateKcal / target) * 100))}%"></i></div>${mealRows}
-    <button class="link-btn" data-gotab="meals">${DIET_MODE === 'none' ? '기록 탭에서 음식 기록하기' : '기록 탭에서 체크하기'} ›</button></div>
-  ${checkinCard()}
-  <div class="card"><div class="card-title">오늘의 운동<span class="sub">${exDone}/${todayPlan.exercises.length} 완료</span></div>
-    ${exRows || `<div class="empty">${EX_MODE === 'none' ? '직접 기록한 운동이 없어요' : '오늘은 쉬는 날이에요'}</div>`}${exExtraSum}</div>`
-    : (DIET_MODE === 'none' && EX_MODE === 'none') ? `<div class="card"><div class="card-title">오늘의 식단<span class="sub">${ateKcal.toLocaleString()} / ${target.toLocaleString()} kcal</span></div>
+  // 오늘 탭은 실제로 한 것(기록)만 보여준다. 계획은 계획 탭/기록 탭에서.
+  const recMeals = t?.meals || [], recEx = t?.exercises || [];
+  const mealRows = MEAL_TYPES.map((type) => sumRow(type, [], recMeals.filter((m) => m.type === type))).join('')
+    + sumRow('기타', [], recMeals.filter((m) => !MEAL_TYPES.includes(m.type)));
+  const exRows = recEx.map((e) => `<div class="sum-row"><span class="sum-k ex">${esc(e.name)}${e.duration ? ` · ${e.duration}분` : ''}</span><span class="mark m-done">✓</span></div>`).join('');
+  const planCards = `<div class="card"><div class="card-title">오늘의 식단<span class="sub">${ateKcal.toLocaleString()} / ${target.toLocaleString()} kcal</span></div>
     <div class="bar"><i style="width:${Math.min(100, Math.round((ateKcal / target) * 100))}%"></i></div>${mealRows || '<div class="empty">아직 기록한 음식이 없어요</div>'}
     <button class="link-btn" data-gotab="meals">기록 탭에서 음식 기록하기 ›</button></div>
-    <div class="card"><div class="card-title">오늘의 운동</div>${exExtraSum || '<div class="empty">직접 기록한 운동이 없어요</div>'}<button class="link-btn" data-gotab="meals">기록 탭에서 운동 기록하기 ›</button></div>`
-    : `<div class="card"><div class="card-title">오늘 플랜이 아직 없어요</div><p class="desc">체중에 맞춰 하루 ${target.toLocaleString()}kcal 식단과 운동 루틴을 만들어 드려요.</p><button class="btn" id="genToday">추천 플랜 받기</button></div>
-    ${mealRows || exExtraSum ? `<div class="card"><div class="card-title">오늘 기록<span class="sub">${ateKcal.toLocaleString()} kcal 섭취</span></div>${mealRows}${exExtraSum}</div>` : ''}
-    ${checkinCard()}`;
+  ${checkinCard()}
+  <div class="card"><div class="card-title">오늘의 운동<span class="sub">${recEx.length ? `${recEx.length}개 완료` : ''}</span></div>
+    ${exRows || '<div class="empty">아직 한 운동이 없어요</div>'}<button class="link-btn" data-gotab="meals">기록 탭에서 운동 기록하기 ›</button></div>`;
   return `
   <div class="hero">
     <div class="eyebrow">${dailyQuote()}</div>
