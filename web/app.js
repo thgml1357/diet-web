@@ -81,7 +81,7 @@ async function supabaseStore() {
 }
 
 // read-only snapshot used by the shared link (scripts/build_share.py)
-const APP_VERSION = '2026-12-17 · 직접 기록 모드에선 계획 보존';
+const APP_VERSION = '2026-12-17 · 직접 추가/직접 기록 라벨 제거';
 let READONLY = !!window.DIET_SHARE;
 let shareToken = null;
 const SHARE_PARAM = new URLSearchParams(location.search).get('share');
@@ -1094,7 +1094,7 @@ function mealRowHtml(g) {
   const kc = g.st === 'skip' ? 0 : handled ? Math.round(g.ate) : g.planned;
   const sum = `${names}${mn ? `${names ? ' ' : ''}<em class="plus-t">+ ${mn}</em>` : ''}`;
   return `<div class="mrow mr-${g.st}"><button type="button" class="check mck st-${g.st === 'skip' ? 'skip' : g.st === 'swap' || g.st === 'done' ? 'done' : g.st === 'part' ? 'part' : 'none'}" data-mealdone="${g.type}" aria-label="${g.type} 계획대로 먹었어요"><span class="box"></span></button>
-    <button type="button" class="mbody" data-mealopen="${g.type}"><span class="mt">${g.type}<small class="mtag ${g.rows.length ? 'rec' : 'own'}">${g.rows.length ? '추천' : '직접 기록'}</small>${g.note ? `<small class="mnote n-${g.st}">${g.note}</small>` : ''}</span><span class="ms">${sum}</span></button>
+    <button type="button" class="mbody" data-mealopen="${g.type}"><span class="mt">${g.type}${g.rows.length ? '<small class="mtag rec">추천</small>' : ''}${g.note ? `<small class="mnote n-${g.st}">${g.note}</small>` : ''}</span><span class="ms">${sum}</span></button>
     <b class="mk${handled ? '' : ' dim'}">${kc.toLocaleString()}<small>kcal</small></b>
     <button type="button" class="more" data-mealopen="${g.type}" aria-label="${g.type} 자세히">${PENCIL}</button></div>`;
 }
@@ -1295,10 +1295,11 @@ function openExerciseSheet(date) {
     const q = $('#exQ').value.trim();
     if (!q) { const rec = recentExercises(); shown = rec.length ? rec : EX_DB.filter((x) => ['걷기', '러닝', '푸시업', '스쿼트', '플랭크', '수영', '요가', '전신 스트레칭'].includes(x.name)); $('#quick').innerHTML = `<div class="desc small" style="margin:0 0 6px">${rec.length ? '최근 한 운동' : '자주 하는 운동'}</div>` + shown.map(chipHtml).join(''); return; }
     shown = exSearch(q); const own = { name: q, category: '유산소', sets: null, reps: null, duration: null };
-    $('#quick').innerHTML = shown.map(chipHtml).join('') + `<button type="button" class="favchip" data-q="own">'${esc(q)}' 직접 추가</button>`;
+    $('#quick').innerHTML = shown.map(chipHtml).join('');
     window.__exOwn = own;
   };
   $('#exQ').oninput = drawQuick; drawQuick();
+  $('#exQ').onkeydown = (e) => { if (e.key === 'Enter' && $('#exQ').value.trim()) { e.preventDefault(); $('#quick').onclick({ target: { closest: () => ({ dataset: { q: 'own' } }) } }); } }; // 목록에 없으면 엔터로 바로 추가
   $('#quick').onclick = (e) => {
     const b = e.target.closest('[data-q]'); if (!b) return;
     const x = b.dataset.q === 'own' ? window.__exOwn : shown[b.dataset.q];
