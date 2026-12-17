@@ -81,7 +81,7 @@ async function supabaseStore() {
 }
 
 // read-only snapshot used by the shared link (scripts/build_share.py)
-const APP_VERSION = '2026-12-16 · 기초대사량·탄단지 맞춤 식단';
+const APP_VERSION = '2026-12-17 · 직접 기록 모드에선 계획 보존';
 let READONLY = !!window.DIET_SHARE;
 let shareToken = null;
 const SHARE_PARAM = new URLSearchParams(location.search).get('share');
@@ -389,7 +389,11 @@ async function generatePlan(date) {
     fresh = fresh.map((m) => ({ ...m, grams: m.grams ? Math.round((m.grams * f) / 5) * 5 : 0, kcal: Math.round(m.kcal * f) }));
   }
   const meals = [...keptM, ...fresh].sort((a, b) => MEAL_TYPES.indexOf(a.type) - MEAL_TYPES.indexOf(b.type));
-  await Promise.all([store.meals.save(date, meals), store.exercises.save(date, oldE.some((x) => itemStatus(x)) ? oldE : exercisesFor(date))]);
+  // '직접 기록' 모드에서는 앱이 계획을 건드리지 않음(PT쌤 채팅이 넣어 준 계획 보존)
+  const writes = [];
+  if (DIET_MODE !== 'none') writes.push(store.meals.save(date, meals));
+  if (EX_MODE !== 'none') writes.push(store.exercises.save(date, oldE.some((x) => itemStatus(x)) ? oldE : exercisesFor(date)));
+  await Promise.all(writes);
 }
 const regenWeek = () => Promise.all(Array.from({ length: 7 }, (_, i) => generatePlan(addDays(today, i)))); // 7일을 한꺼번에(병렬로)
 
